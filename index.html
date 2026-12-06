@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rasterkiste</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* VOICE: Werkstatt-Datenblatt, sachlich und präzise
+   IDEA: ein Druckbett mit Raster, auf dem die Boxen als Bauteile liegen, daneben Rasterplan und Stückliste
+   PICTURE: die live berechneten 3D-Boxen auf dem Rasterbett, groß links
+   COLOUR and TYPE: Weiß/Tinte, Filament-Orange als einziger Akzent; Barlow Condensed + Barlow
+   LAYOUT: Viewer 3/5 (sticky), Plan + Parameter + Stückliste 2/5; unter 860px gestapelt */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#16181c,#eceef1);--mute:light-dark(#5d636c,#9aa1ab);--line:light-dark(#dfe2e6,#2a2f36);--panel:light-dark(#f4f5f7,#1a1d22);--acc:#f26a1b;--acc2:light-dark(#f8c4a3,#7a3f1e);--acc-ink:#ffffff;--bed:light-dark(#e9ebee,#1d2127);--bad:#d32f2f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;padding:18px max(3vw,16px) 12px;border-bottom:1px solid var(--line)}
+.top h1{font-size:clamp(28px,3.4vw,40px)}
+.top p{margin:0;color:var(--mute);font-size:15px}
+.app{display:grid;grid-template-columns:minmax(0,3fr) minmax(340px,2fr)}
+.stage{position:relative;background:var(--bed);min-height:420px}
+@media(min-width:861px){.stage{position:sticky;top:0;height:100vh;align-self:start}}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:absolute;left:14px;bottom:12px;right:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;pointer-events:none}
+.hud>*{pointer-events:auto}
+.chip{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px;display:inline-flex;gap:8px;align-items:center;min-height:36px;cursor:pointer}
+.chip input{accent-color:var(--acc);width:18px;height:18px;margin:0}
+.dims{position:absolute;top:12px;left:14px;font:600 15px "Barlow Condensed",sans-serif;letter-spacing:.02em;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px;white-space:nowrap;max-width:calc(100% - 28px);overflow:hidden;text-overflow:ellipsis}
+.status{position:absolute;top:52px;left:14px;font-size:13px;color:var(--mute);background:var(--bg);border-radius:8px;padding:3px 10px;border:1px solid var(--line)}
+.status.err{color:var(--bad);border-color:var(--bad)}
+@media(max-width:860px){.app{grid-template-columns:1fr}.stage{height:55vh;min-height:340px}}
+</style>
+<header class="top">
+  <h1>Rasterkiste</h1>
+  <p>Sortierboxen für den 3D-Druck im Raster zusammenstellen: Gridfinity oder eigenes Raster, Export als STL oder 3MF.</p>
+</header>
+<main class="app">
+<section class="stage" id="stage" aria-label="3D-Vorschau">
+  <div class="dims" id="dims">Lade Geometrie-Kern …</div>
+  <div class="status" id="status">wird geladen</div>
+  <div class="hud">
+    <label class="chip"><input type="checkbox" id="ghost"> Gestapelt zeigen</label>
+    <label class="chip"><input type="checkbox" id="cut"> Schnittansicht</label>
+    <button class="chip" id="reset" type="button">Ansicht zurücksetzen</button>
+  </div>
+</section>
+
+<style>
+.side{border-left:1px solid var(--line);padding:18px clamp(16px,2vw,28px) 32px;display:flex;flex-direction:column;gap:20px}
+@media(max-width:860px){.side{border-left:0;border-top:1px solid var(--line)}}
+.side h2{font-size:22px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border-radius:10px;padding:4px;gap:4px}
+.seg button{border:0;background:none;border-radius:8px;min-height:44px;cursor:pointer;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--acc);color:var(--acc-ink)}
+.note{font-size:14px;color:var(--mute);margin:6px 0 0}
+.plan{position:relative;background:var(--panel);border-radius:12px;padding:10px;outline:none}
+.plan svg{display:block;margin:0 auto;touch-action:none;user-select:none;max-width:100%}
+.plan:focus-visible{outline:2px solid var(--acc)}
+.tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.tools button{border:1px solid var(--line);background:var(--bg);border-radius:8px;min-height:40px;min-width:40px;padding:4px 10px;cursor:pointer;font-size:14px}
+.tools button:hover:not(:disabled){border-color:var(--acc)}
+.tools button:disabled{opacity:.4;cursor:default}
+.tools .sp{flex:1}
+</style>
+<aside class="side">
+  <div>
+    <div class="seg" role="group" aria-label="Stapelsystem">
+      <button type="button" id="sysGF" aria-pressed="true">Gridfinity</button>
+      <button type="button" id="sysCU" aria-pressed="false">Eigenes Raster</button>
+    </div>
+    <p class="note" id="sysnote"></p>
+  </div>
+
+  <section>
+    <h2>Rasterplan</h2>
+    <p class="note">Rechteck aufziehen: neue Box · Box ziehen oder Pfeiltasten: verschieben · Entf: löschen. Auch in der 3D-Ansicht lassen sich Boxen ziehen.</p>
+    <div class="plan" id="plan" tabindex="0" aria-label="Rasterplan, Draufsicht"><svg id="planSvg"></svg></div>
+    <div class="tools">
+      <button type="button" data-att="left" title="Links anfügen" aria-label="Links anfügen">← Box</button>
+      <button type="button" data-att="right" title="Rechts anfügen" aria-label="Rechts anfügen">Box →</button>
+      <button type="button" data-att="back" title="Hinten anfügen" aria-label="Hinten anfügen">↑ Box</button>
+      <button type="button" data-att="front" title="Vorne anfügen" aria-label="Vorne anfügen">↓ Box</button>
+      <span class="sp"></span>
+      <button type="button" id="addFree">+ Neue Box</button>
+      <button type="button" id="del">Löschen</button>
+    </div>
+    <p class="note" id="planMsg" aria-live="polite"></p>
+  </section>
+
+<style>
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 14px;margin-top:10px}
+.f{display:flex;flex-direction:column;gap:4px}
+.f label{font-size:14px;font-weight:600}
+.f small{color:var(--mute);font-size:13px}
+.step{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg)}
+.step button{border:0;background:var(--panel);font-size:20px;cursor:pointer;min-height:44px}
+.step input{border:0;text-align:center;font-size:16px;font-variant-numeric:tabular-nums;background:none;width:100%;-moz-appearance:textfield}
+.step input::-webkit-inner-spin-button{display:none}
+details{border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-weight:600;min-height:32px;font-size:17px}
+.chk{display:flex;gap:10px;align-items:center;font-size:15px;min-height:44px}
+.chk input{accent-color:var(--acc);width:20px;height:20px}
+select{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px;font-size:16px}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.presets button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 14px;min-height:40px;cursor:pointer;font-size:14px}
+.presets button:hover{border-color:var(--acc)}
+.empty{color:var(--mute);font-size:15px;margin:8px 0 0}
+</style>
+  <section id="boxSec">
+    <h2 id="boxTitle">Ausgewählte Box</h2>
+    <div id="boxBody">
+      <div class="presets" id="presets"></div>
+      <div class="grid2" id="boxGrid"></div>
+    </div>
+    <p class="empty" id="noSel" hidden>Keine Box ausgewählt. Klicke eine Box im Plan an oder ziehe ein Rechteck auf.</p>
+  </section>
+
+  <details id="glob">
+    <summary>Für alle Boxen: Wände, Boden, Fuß</summary>
+    <div class="grid2" id="globGrid"></div>
+    <div class="f" id="fmRow" style="margin-top:12px">
+      <label for="floorMode">Innenboden (Gridfinity)</label>
+      <select id="floorMode">
+        <option value="slope">Schräge mit Radius, materialsparend</option>
+        <option value="flat">Eben über alle Rasterfelder</option>
+      </select>
+    </div>
+    <label class="chk" id="lipRow"><input type="checkbox" id="lip" checked> Stapellippe (Gridfinity)</label>
+  </details>
+
+  <details id="drw">
+    <summary>Schublade als Rahmen</summary>
+    <label class="chk"><input type="checkbox" id="drOn"> Schubladen-Innenmaß verwenden</label>
+    <div class="grid2" id="drGrid"></div>
+    <p class="note" id="drInfo"></p>
+  </details>
+
+<style>
+.sheet{background:var(--panel);border-radius:12px;padding:14px 16px}
+.sheet table{width:100%;border-collapse:collapse;font-size:15px;margin-top:6px}
+.sheet td,.sheet th{padding:5px 6px 5px 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.sheet th{font-size:13px;color:var(--mute);font-weight:600}
+.sheet tr:last-child td{border-bottom:0}
+.num{text-align:right!important;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sheet td.num{font-weight:600}
+.sheet tfoot td{border-top:2px solid var(--line);font-weight:600}
+.warn{color:var(--bad)}
+.export{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.export button{min-height:52px;border-radius:10px;border:2px solid var(--acc);background:var(--acc);color:var(--acc-ink);font:700 20px "Barlow Condensed",sans-serif;letter-spacing:.03em;cursor:pointer}
+.export button.alt{background:transparent;color:var(--ink)}
+.export button:disabled{opacity:.45;cursor:wait}
+.files{display:flex;flex-wrap:wrap;gap:8px}
+.files button,.files label{border:1px solid var(--line);background:var(--bg);border-radius:8px;min-height:40px;padding:6px 12px;cursor:pointer;font-size:14px;display:inline-flex;align-items:center}
+.files input{position:absolute;width:1px;height:1px;opacity:0}
+.msg{font-size:14px;color:var(--mute);min-height:1.4em;margin:0}
+</style>
+  <div class="sheet">
+    <h2>Maßblatt <span id="sheetSub" style="font-weight:600;font-size:16px;color:var(--mute)"></span></h2>
+    <table><tbody id="sheet"></tbody></table>
+  </div>
+
+  <div class="sheet">
+    <h2>Stückliste</h2>
+    <div style="overflow-x:auto"><table class="stack">
+      <thead><tr><th>Anz.</th><th>Box</th><th>Außenmaß mm</th><th class="num">g / Stk.</th></tr></thead>
+      <tbody id="bom"></tbody><tfoot id="bomFoot"></tfoot>
+    </table></div>
+  </div>
+
+  <div>
+    <div class="export">
+      <button type="button" id="expSTL" disabled>ZIP · STL</button>
+      <button type="button" id="ex3MF" class="alt" disabled>ZIP · 3MF</button>
+    </div>
+    <p class="note">Eine Datei pro Boxtyp mit Stückzahl im Namen, dazu Stückliste (CSV) und Layout (JSON).</p>
+  </div>
+  <div class="files">
+    <button type="button" id="saveLayout">Layout speichern</button>
+    <label for="loadFile">Layout laden<input type="file" id="loadFile" accept=".json,application/json"></label>
+    <button type="button" id="saveCSV">Stückliste als CSV</button>
+    <button type="button" id="resetAll">Neu beginnen</button>
+  </div>
+  <p class="msg" id="msg" aria-live="polite"></p>
+  <p class="note">Rasterkiste · MIT-Lizenz</p>
+</aside>
+</main>
+
+<script type="module" src="/src/app.js"></script>
+
+</body>
+</html>
