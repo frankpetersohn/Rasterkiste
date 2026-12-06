@@ -183,11 +183,11 @@ select{min-height:44px;border:1px solid var(--line);border-radius:10px;backgroun
       <button type="button" id="expSTL" disabled>ZIP · STL</button>
       <button type="button" id="ex3MF" class="alt" disabled>ZIP · 3MF</button>
     </div>
-    <p class="note">Eine Datei pro Boxtyp mit Stückzahl im Namen, dazu Stückliste (CSV) und Layout (JSON).</p>
+    <p class="note">Eine Datei pro Boxtyp mit Stückzahl im Namen, dazu Stückliste (CSV) und Layout (JSON). Das ZIP lässt sich später über „Layout laden“ wieder öffnen.</p>
   </div>
   <div class="files">
     <button type="button" id="saveLayout">Layout speichern</button>
-    <label for="loadFile">Layout laden<input type="file" id="loadFile" accept=".json,application/json"></label>
+    <label for="loadFile">Layout laden<input type="file" id="loadFile" accept=".json,.zip,application/json,application/zip"></label>
     <button type="button" id="saveCSV">Stückliste als CSV</button>
     <button type="button" id="resetAll">Neu beginnen</button>
   </div>

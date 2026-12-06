@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'manifold-3d';
-import { buildBox, meshArrays, toSTL, to3MF, zipFiles } from '../src/geom.js';
+import { buildBox, meshArrays, toSTL, to3MF, zipFiles, unzipText } from '../src/geom.js';
 
 const M = await Module(); M.setup();
 
@@ -42,4 +42,11 @@ test('STL und 3MF sind gültig', async () => {
   assert.equal(new DataView(mf.buffer).getUint32(0, true), 0x04034b50, '3MF ist ein ZIP');
   const zip = await zipFiles([['a.stl', stl], ['b.txt', 'hallo']]);
   assert.equal(new DataView(zip.buffer).getUint32(0, true), 0x04034b50);
+});
+
+test('Layout lässt sich aus dem Export-ZIP lesen', async () => {
+  const layout = JSON.stringify({ app: 'rasterkiste', boxes: [{ x: 0, y: 0, nx: 2, ny: 1 }] });
+  const zip = await zipFiles([['box.stl', new Uint8Array(5000)], ['rasterkiste_layout.json', layout]]);
+  assert.equal(await unzipText(zip, 'layout.json'), layout);
+  assert.equal(await unzipText(zip, 'fehlt.json'), null);
 });

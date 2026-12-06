@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import Module from 'manifold-3d';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
-import { DEFAULTS, buildBox, meshArrays, toSTL, to3MF, zipFiles } from './geom.js';
+import { DEFAULTS, buildBox, meshArrays, toSTL, to3MF, zipFiles, unzipText } from './geom.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'rasterkiste-v2';
@@ -506,7 +506,7 @@ async function exportZip(kind) {
     const a = cache.get(k).arrays, name = fname(b, n);
     return [`${name}.${kind}`, kind === 'stl' ? toSTL(a) : to3MF(a, name)];
   });
-  files.push(['stueckliste.csv', csv()], ['layout.json', layoutJSON()]);
+  files.push(['stueckliste.csv', csv()], ['rasterkiste_layout.json', layoutJSON()]);
   msg('ZIP wird gepackt …', 'msg');
   const zip = await zipFiles(files);
   await save(`rasterkiste_${kind}.zip`, zip, `ZIP mit ${files.length - 2} Boxtyp${files.length - 2 === 1 ? '' : 'en'} gespeichert.`);
@@ -517,8 +517,14 @@ $('saveLayout').addEventListener('click', () => save('rasterkiste_layout.json', 
 $('saveCSV').addEventListener('click', () => save('stueckliste.csv', csv(), 'Stückliste gespeichert.'));
 $('loadFile').addEventListener('change', async () => {
   const f = $('loadFile').files[0]; if (!f) return;
-  try { loadState(JSON.parse(await f.text())); msg(`Layout „${f.name}“ geladen.`, 'msg'); fitSoon = true; changed(); }
-  catch (e) { msg('Die Datei ist kein gültiges Rasterkiste-Layout.', 'msg'); }
+  try {
+    const buf = new Uint8Array(await f.arrayBuffer());
+    const isZip = buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4b;   // "PK"
+    const text = isZip ? await unzipText(buf, 'layout.json') : new TextDecoder().decode(buf);
+    if (text == null) throw new Error('Im ZIP ist keine Layoutdatei');
+    loadState(JSON.parse(text)); msg(`Layout aus „${f.name}“ geladen.`, 'msg'); fitSoon = true; changed();
+  }
+  catch (e) { msg('Die Datei enthält kein gültiges Rasterkiste-Layout (erwartet: JSON oder Export-ZIP).', 'msg'); }
   $('loadFile').value = '';
 });
 $('resetAll').addEventListener('click', () => {

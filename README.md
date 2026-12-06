@@ -14,7 +14,7 @@ Parametrische Sortier- und Stapelboxen für den 3D-Druck, direkt im Browser: Box
 - **Pro Box:** Breite, Tiefe, Höhe, Zwischenwände in X und Y. **Für alle Boxen:** Wand-, Boden- und Trennwandstärke, Bodenradius, Fußhöhe, Stapelspiel, Eckradius.
 - **Schublade als Rahmen:** Innenmaß eingeben, die App zeigt passende Rasterfelder, Restmaß und zu hohe Boxen.
 - **Stückliste** mit Außenmaßen, Gewicht und Filamentbedarf (PLA).
-- **Export:** ZIP mit einer Datei pro Boxtyp (STL oder 3MF) und Stückzahl im Dateinamen, dazu Stückliste (CSV) und Layout (JSON). Layouts lassen sich speichern und wieder laden.
+- **Export:** ZIP mit einer Datei pro Boxtyp (STL oder 3MF) und Stückzahl im Dateinamen, dazu Stückliste (CSV) und Layout (JSON). Layouts lassen sich speichern und wieder laden, als JSON oder direkt aus dem Export-ZIP.
 
 ## Schnellstart
 

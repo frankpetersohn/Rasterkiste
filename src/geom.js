@@ -258,6 +258,36 @@ export function to3MF({ pos, np, tri }, name = 'Rasterkiste') {
 }
 
 // ZIP mit Deflate (CompressionStream), sonst unkomprimiert
+// Liest aus einem ZIP die erste Datei, deren Name auf `suffix` endet, als Text.
+// Unterstützt gespeicherte (0) und Deflate-komprimierte (8) Einträge.
+export async function unzipText(bytes, suffix) {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('Keine gültige ZIP-Datei');
+  let p = dv.getUint32(eocd + 16, true);
+  const n = dv.getUint16(eocd + 10, true), dec = new TextDecoder();
+  for (let k = 0; k < n; k++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const meth = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+    const nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+    const off = dv.getUint32(p + 42, true), name = dec.decode(u8.subarray(p + 46, p + 46 + nl));
+    if (name.toLowerCase().endsWith(suffix)) {
+      const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+      const data = u8.subarray(start, start + csize);
+      if (meth === 0) return dec.decode(data);
+      if (meth === 8) {
+        const ds = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        return await new Response(ds).text();
+      }
+      throw new Error('Nicht unterstützte ZIP-Kompression');
+    }
+    p += 46 + nl + el + cl;
+  }
+  return null;
+}
+
 export async function zipFiles(files) {
   const out = [];
   for (const [name, data] of files) {
